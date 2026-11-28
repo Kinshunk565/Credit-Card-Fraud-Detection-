@@ -23,13 +23,25 @@ DEBUG = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes")
 HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 
-DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "fraud_detection.db")))
+IS_VERCEL = bool(os.getenv("VERCEL"))
+if IS_VERCEL:
+    DATABASE_PATH = Path(os.getenv("DATABASE_PATH", "/tmp/fraud_detection.db"))
+else:
+    DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "fraud_detection.db")))
+
 MODEL_PATH = Path(os.getenv("MODEL_PATH", str(BASE_DIR / "models" / "fraud_detector.joblib")))
 METADATA_PATH = Path(os.getenv("METADATA_PATH", str(BASE_DIR / "models" / "model_metadata.json")))
 
-# Ensure directories exist
-DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+# Ensure directories exist gracefully
+try:
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
+
+try:
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
 
 # Risk Thresholds
 RISK_THRESHOLD_MEDIUM = float(os.getenv("RISK_THRESHOLD_MEDIUM", "0.35"))

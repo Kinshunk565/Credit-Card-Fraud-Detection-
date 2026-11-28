@@ -18,7 +18,10 @@ logger = logging.getLogger(__name__)
 
 
 def get_db_path() -> Path:
-    config.DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        config.DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return config.DATABASE_PATH
 
 
