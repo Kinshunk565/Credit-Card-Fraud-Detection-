@@ -14,7 +14,6 @@ env_file = BASE_DIR / ".env"
 if env_file.exists():
     load_dotenv(env_file)
 else:
-    # Fallback to .env.example values if .env is missing
     load_dotenv(BASE_DIR / ".env.example")
 
 APP_NAME = os.getenv("APP_NAME", "Fraud Detection")
@@ -23,8 +22,11 @@ DEBUG = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes")
 HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 
-IS_VERCEL = bool(os.getenv("VERCEL"))
+# Vercel / Serverless Detection
+IS_VERCEL = bool(os.getenv("VERCEL")) or os.getenv("AWS_LAMBDA_FUNCTION_NAME") is not None
+
 if IS_VERCEL:
+    # Serverless runtime has read-only filesystem except /tmp
     DATABASE_PATH = Path(os.getenv("DATABASE_PATH", "/tmp/fraud_detection.db"))
 else:
     DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "fraud_detection.db")))
@@ -32,7 +34,7 @@ else:
 MODEL_PATH = Path(os.getenv("MODEL_PATH", str(BASE_DIR / "models" / "fraud_detector.joblib")))
 METADATA_PATH = Path(os.getenv("METADATA_PATH", str(BASE_DIR / "models" / "model_metadata.json")))
 
-# Ensure directories exist gracefully
+# Ensure directories exist safely without raising on read-only environments
 try:
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 except OSError:

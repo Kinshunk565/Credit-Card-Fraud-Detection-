@@ -22,7 +22,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import config
@@ -49,9 +49,16 @@ logging.basicConfig(
 logger = logging.getLogger("fraud_api")
 
 
+# Initialize database tables safely at import time
+try:
+    init_db()
+except Exception as e:
+    logger.warning(f"Initial DB setup deferred: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application startup & shutdown events."""
+    """Application startup & shutdown events for local/container runs."""
     logger.info("Initializing SQLite database...")
     init_db()
     logger.info("Verifying ML model pipeline...")
@@ -61,11 +68,12 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down Fraud Detection Service.")
 
 
+# On Vercel, omit ASGI lifespan to prevent serverless invocation failures
 app = FastAPI(
     title=config.APP_NAME,
     description="Real-time Credit Card Fraud Detection and Explainability Engine",
     version="1.0.0",
-    lifespan=lifespan,
+    lifespan=None if config.IS_VERCEL else lifespan,
 )
 
 # CORS configuration
@@ -108,13 +116,19 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
-@app.get("/", include_in_schema=False)
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     """Serve the single-page frontend application."""
-    index_file = STATIC_DIR / "index.html"
-    if not index_file.exists():
-        raise HTTPException(status_code=404, detail="Frontend index.html not found")
-    return FileResponse(index_file)
+    candidates = [
+        STATIC_DIR / "index.html",
+        PROJECT_ROOT / "static" / "index.html",
+        Path(__file__).resolve().parent / "static" / "index.html",
+        Path.cwd() / "static" / "index.html",
+    ]
+    for p in candidates:
+        if p and p.exists():
+            return HTMLResponse(content=p.read_text(encoding="utf-8"))
+    raise HTTPException(status_code=404, detail="Frontend index.html not found")
 
 
 @app.post(
@@ -201,14 +215,20 @@ async def get_summary_endpoint():
 )
 async def get_model_info_endpoint():
     """Return model evaluation metrics including ROC-AUC, PR-AUC, and class imbalance configuration."""
-    if not config.METADATA_PATH.exists():
-        return {
-            "status": "trained_in_memory",
-            "message": "Metadata file not found on disk, running loaded model pipeline."
-        }
-    with open(config.METADATA_PATH, "r") as f:
-        metadata = json.load(f)
-    return metadata
+    candidates = [
+        config.METADATA_PATH,
+        PROJECT_ROOT / "models" / "model_metadata.json",
+        Path(__file__).resolve().parent / "models" / "model_metadata.json",
+        Path.cwd() / "models" / "model_metadata.json",
+    ]
+    for p in candidates:
+        if p and p.exists():
+            with open(p, "r") as f:
+                return json.load(f)
+    return {
+        "status": "trained_in_memory",
+        "message": "Metadata file not found on disk, running loaded model pipeline."
+    }
 
 
 if __name__ == "__main__":

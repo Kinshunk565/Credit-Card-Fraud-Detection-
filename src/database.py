@@ -35,9 +35,12 @@ def get_db_connection() -> Generator[sqlite3.Connection, None, None]:
     )
     conn.row_factory = sqlite3.Row
     try:
-        # WAL mode for high concurrency
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        # Avoid WAL mode errors on serverless shared-memory filesystems
+        if config.IS_VERCEL:
+            conn.execute("PRAGMA journal_mode=MEMORY;")
+        else:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
         yield conn
         conn.commit()
     except Exception as e:

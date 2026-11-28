@@ -448,13 +448,26 @@ def train_and_evaluate(
 
 
 def get_or_load_model() -> Pipeline:
-    """Load model from disk or train if missing."""
-    if config.MODEL_PATH.exists():
-        try:
-            return joblib.load(config.MODEL_PATH)
-        except Exception as e:
-            logger.warning(f"Could not load existing model from {config.MODEL_PATH}: {e}. Retraining...")
-    pipeline, _ = train_and_evaluate(save_artifacts=True)
+    """Load model from disk or train if missing, resilient to serverless read-only paths."""
+    candidate_paths = [
+        config.MODEL_PATH,
+        PROJECT_ROOT / "models" / "fraud_detector.joblib",
+        Path(__file__).resolve().parent.parent / "models" / "fraud_detector.joblib",
+        Path.cwd() / "models" / "fraud_detector.joblib",
+    ]
+    for p in candidate_paths:
+        if p and p.exists():
+            try:
+                return joblib.load(p)
+            except Exception as e:
+                logger.warning(f"Could not load model from candidate path {p}: {e}")
+
+    # Retrain if model is missing, with save_artifacts=False on serverless
+    save_art = not config.IS_VERCEL
+    try:
+        pipeline, _ = train_and_evaluate(save_artifacts=save_art)
+    except Exception:
+        pipeline, _ = train_and_evaluate(save_artifacts=False)
     return pipeline
 
 
