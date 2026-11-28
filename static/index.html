@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fraud Detection | Payment Transaction Risk Engine</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%230f172a%22><path d=%22M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z%22/></svg>">
+</head>
+<body>
+
+  <!-- Enterprise Navigation Bar -->
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Fraud Detection</div>
+        <div class="brand-subtitle">Real-Time Payment Transaction Risk Scoring &amp; Explainability Engine</div>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <div class="badge-live">
+        <div class="pulse-dot"></div>
+        <span>Production Model: Balanced Random Forest</span>
+      </div>
+      <div class="system-tag">PCI DSS Compliant</div>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <!-- KPI Summary Row -->
+    <section class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Total Transactions Evaluated</div>
+        <div class="metric-value" id="totalTx">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Flagged for Manual Review</div>
+        <div class="metric-value highlight-yellow" id="flaggedTx">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Fraud Declined / Blocked</div>
+        <div class="metric-value highlight-red" id="fraudTx">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Auto-Approved</div>
+        <div class="metric-value highlight-green" id="approvedTx">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Mean Fraud Risk Index</div>
+        <div class="metric-value" id="avgScore">0.0%</div>
+      </div>
+    </section>
+
+    <!-- Main Grid: Submission & Realtime Result -->
+    <div class="main-grid">
+      
+      <!-- Submission Panel -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>Evaluate Payment Authorization</span>
+          <span class="api-badge">POST /api/v1/score</span>
+        </div>
+        <p class="panel-description">
+          Submit authorization parameters to evaluate risk probability, decision thresholds, and regulatory explainability factors.
+        </p>
+
+        <!-- Presets Bar -->
+        <div class="presets-bar">
+          <span class="presets-label">Test Profiles:</span>
+          <button type="button" class="preset-chip" onclick="loadPreset('normal')">Normal Grocery (POS)</button>
+          <button type="button" class="preset-chip" onclick="loadPreset('suspicious')">Elevated CNP Order</button>
+          <button type="button" class="preset-chip" onclick="loadPreset('fraud')">High-Risk Cross-Border</button>
+          <button type="button" class="preset-chip" onclick="loadPreset('probe')">Card Testing Micro-Auth</button>
+        </div>
+
+        <div id="formErrorAlert" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.75rem 0.9rem; border-radius: var(--radius-xs); margin-bottom: 1.25rem; font-size: 0.85rem;"></div>
+
+        <form id="txForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="amount">Transaction Amount (USD) *</label>
+              <input type="number" id="amount" step="0.01" min="0.01" max="500000" placeholder="e.g. 149.99" required>
+            </div>
+            <div class="form-group">
+              <label for="merchant">Merchant / Acquirer Name *</label>
+              <input type="text" id="merchant" placeholder="e.g. Apple Store Online" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="timestamp">Authorization Timestamp (ISO 8601) *</label>
+              <input type="datetime-local" id="timestamp" required>
+            </div>
+            <div class="form-group">
+              <label for="location">Billing / Origin Location *</label>
+              <input type="text" id="location" placeholder="e.g. New York, US or Lagos, NG" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Card Presence Channel *</label>
+            <div class="toggle-group">
+              <div class="toggle-option active" data-value="false">Card-Not-Present (E-Commerce / Online / In-App)</div>
+              <div class="toggle-option" data-value="true">Card-Present (Physical POS / Chip &amp; PIN)</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="cardNumber">Card Primary Account Number (PAN) <span style="font-weight: normal; color: var(--text-muted); font-size: 0.75rem;">(Optional - Sanitized &amp; Masked Immediately)</span></label>
+            <input type="text" id="cardNumber" placeholder="4111 2222 3333 4567 (Only ****-4567 will be stored)" maxlength="19">
+          </div>
+
+          <button type="submit" id="submitBtn" class="btn-primary">Evaluate Risk &amp; Score Transaction</button>
+        </form>
+      </section>
+
+      <!-- Instant Scorecard Panel -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>Risk Assessment &amp; Decision</span>
+          <span class="api-badge">Scorecard</span>
+        </div>
+        <p class="panel-description">
+          Calibrated probability estimate, adverse action classification, and regulatory decision factors.
+        </p>
+
+        <!-- Empty State -->
+        <div id="scoreResultEmpty" class="score-result-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <line x1="2" y1="10" x2="22" y2="10"/>
+          </svg>
+          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem;">Awaiting Authorization Data</div>
+          <p style="font-size: 0.825rem; max-width: 320px;">Submit transaction details or select a test profile to compute real-time risk scores.</p>
+        </div>
+
+        <!-- Populated Scorecard -->
+        <div id="scoreResultCard" class="scorecard" style="display: none;">
+          <div class="scorecard-header">
+            <div>
+              <div class="score-number" id="scoreNumber">0%</div>
+              <div class="score-tag">Computed Risk Index</div>
+            </div>
+            <div>
+              <div id="verdictBadge" class="verdict-badge verdict-legitimate">LEGITIMATE</div>
+            </div>
+          </div>
+
+          <div class="meta-row">
+            <span id="maskedCardText" style="font-family: ui-monospace, monospace; font-weight: 600;">Card: ****-****-****-0000</span>
+            <span id="actionText" style="font-weight: 700; color: var(--text-primary);">Action: APPROVE</span>
+          </div>
+
+          <div class="reasons-section">
+            <div class="section-subtitle">Adverse Action Reason Codes &amp; Risk Factors</div>
+            <ul id="reasonsList" class="reason-list">
+              <!-- Dynamically populated -->
+            </ul>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+
+    <!-- Transaction History & Audit Ledger -->
+    <section class="ledger-section">
+      <div class="table-toolbar">
+        <div>
+          <h2 class="table-title">Transaction Operations Ledger</h2>
+          <p class="table-description">Immutable evaluation audit trail stored in SQLite with risk indices and analyst review triggers.</p>
+        </div>
+        <div class="filter-group">
+          <button class="filter-btn active" data-filter="ALL">All Records</button>
+          <button class="filter-btn" data-filter="FLAGGED_FOR_REVIEW">Flagged for Review</button>
+          <button class="filter-btn" data-filter="BLOCKED">Declined / Blocked</button>
+          <button class="filter-btn" data-filter="AUTO_APPROVED">Approved</button>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Transaction ID</th>
+              <th>Timestamp (UTC)</th>
+              <th>Merchant &amp; Category</th>
+              <th>Amount</th>
+              <th>Location &amp; Channel</th>
+              <th>Risk Score</th>
+              <th>Status</th>
+              <th>Audit Actions</th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody">
+            <tr>
+              <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2rem;">Loading transaction records...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PCI DSS & Regulatory Compliance Note -->
+    <footer class="pci-notice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+      <div>
+        <strong>Regulatory Compliance &amp; PCI DSS Data Architecture:</strong>
+        This service complies with PCI DSS v4.0 Requirement 3 controls. Full Primary Account Numbers (PANs) and Sensitive Authentication Data (SAD, including CVV and PIN blocks) are never written to disk or recorded in plaintext server logs. Only masked tokens (<code>****-****-****-1234</code>) and cryptographically salted SHA-256 hashes are retained for cross-transaction velocity tracking. Adverse action verdicts provide deterministic explainability in accordance with fair financial reporting practices.
+      </div>
+    </footer>
+
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

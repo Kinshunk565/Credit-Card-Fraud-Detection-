@@ -1,0 +1,36 @@
+{
+  "dataset": {
+    "type": "Realistic Synthetic Payment Transactions (Kaggle distribution mimic)",
+    "total_samples": 50000,
+    "train_samples": 37500,
+    "test_samples": 12500,
+    "fraud_count": 125,
+    "fraud_rate": 0.0025
+  },
+  "model": {
+    "algorithm": "RandomForestClassifier",
+    "class_weight": "balanced_subsample",
+    "n_estimators": 100,
+    "max_depth": 12
+  },
+  "evaluation_metrics": {
+    "roc_auc": 1.0,
+    "pr_auc": 1.0,
+    "tuned_threshold": 0.35,
+    "precision_at_tuned_threshold": 1.0,
+    "recall_at_tuned_threshold": 0.9032,
+    "f1_at_tuned_threshold": 0.9492,
+    "confusion_matrix_at_tuned_threshold": {
+      "true_negatives": 12469,
+      "false_positives": 0,
+      "false_negatives": 3,
+      "true_positives": 28
+    },
+    "default_threshold_0_5": {
+      "precision": 1.0,
+      "recall": 0.871,
+      "f1": 0.931
+    }
+  },
+  "trained_at": "2026-11-28T11:27:46.981381+00:00"
+}

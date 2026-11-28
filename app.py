@@ -1,0 +1,212 @@
+"""
+FastAPI Application for Credit Card Fraud Detection.
+
+Exposes RESTful endpoints for real-time transaction scoring,
+explainable risk evaluation, review workflow status management,
+and static frontend serving.
+"""
+
+import json
+import logging
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+# Ensure project root is in sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+import config
+from src.database import (
+    get_dashboard_summary,
+    get_recent_transactions,
+    get_transaction_by_id,
+    init_db,
+    update_transaction_status,
+)
+from src.schemas import (
+    DashboardSummaryResponse,
+    StatusUpdateRequest,
+    TransactionResponse,
+    TransactionSubmissionRequest,
+)
+from src.service import scoring_service
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("fraud_api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application startup & shutdown events."""
+    logger.info("Initializing SQLite database...")
+    init_db()
+    logger.info("Verifying ML model pipeline...")
+    _ = scoring_service.model  # Preload model into memory
+    logger.info("Fraud Detection Service is ready to score transactions.")
+    yield
+    logger.info("Shutting down Fraud Detection Service.")
+
+
+app = FastAPI(
+    title=config.APP_NAME,
+    description="Real-time Credit Card Fraud Detection and Explainability Engine",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# CORS configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Static files setup
+STATIC_DIR = PROJECT_ROOT / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Provide clean, structured error responses for malformed transaction inputs."""
+    errors = []
+    for err in exc.errors():
+        loc = " -> ".join(str(p) for p in err.get("loc", []))
+        errors.append({
+            "field": loc,
+            "message": err.get("msg", "Invalid input"),
+            "type": err.get("type", "value_error"),
+        })
+    logger.warning(f"Malformed transaction request from {request.client}: {errors}")
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "error": "Malformed Transaction Payload",
+            "message": "Input validation failed. Please check field types, required attributes, and value bounds.",
+            "details": errors,
+        },
+    )
+
+
+@app.get("/", include_in_schema=False)
+async def serve_index():
+    """Serve the single-page frontend application."""
+    index_file = STATIC_DIR / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="Frontend index.html not found")
+    return FileResponse(index_file)
+
+
+@app.post(
+    "/api/v1/score",
+    response_model=TransactionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Score a Credit Card Transaction",
+    description="Scores a transaction for fraud risk, returns risk score, verdict, explanation reasons, and stores it in SQLite."
+)
+async def score_transaction_endpoint(payload: TransactionSubmissionRequest):
+    """
+    Submits a transaction for fraud evaluation.
+    Evaluates amount, channel, timestamp, and location anomalies.
+    """
+    try:
+        scored_tx = scoring_service.score_transaction(payload)
+        return scored_tx
+    except Exception as e:
+        logger.exception(f"Unexpected error scoring transaction: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred while evaluating the transaction: {str(e)}"
+        )
+
+
+@app.get(
+    "/api/v1/transactions",
+    response_model=List[TransactionResponse],
+    summary="List Scored Transactions",
+    description="Retrieves transaction audit ledger with optional status and risk level filters."
+)
+async def list_transactions_endpoint(
+    limit: int = Query(50, ge=1, le=200, description="Number of transactions to return"),
+    offset: int = Query(0, ge=0, description="Offset for pagination"),
+    status: Optional[str] = Query(None, description="Filter by status (e.g. FLAGGED_FOR_REVIEW, BLOCKED, AUTO_APPROVED)"),
+    risk_level: Optional[str] = Query(None, description="Filter by risk level (LOW, MEDIUM, HIGH)")
+):
+    txs = get_recent_transactions(limit=limit, offset=offset, status=status, risk_level=risk_level)
+    return txs
+
+
+@app.get(
+    "/api/v1/transactions/{transaction_id}",
+    response_model=TransactionResponse,
+    summary="Get Transaction by ID"
+)
+async def get_transaction_endpoint(transaction_id: str):
+    tx = get_transaction_by_id(transaction_id)
+    if not tx:
+        raise HTTPException(status_code=404, detail=f"Transaction with ID '{transaction_id}' not found.")
+    return tx
+
+
+@app.patch(
+    "/api/v1/transactions/{transaction_id}/status",
+    response_model=TransactionResponse,
+    summary="Update Transaction Review Status",
+    description="Allows fraud operations analysts to flag a transaction for review or resolve it."
+)
+async def update_status_endpoint(transaction_id: str, payload: StatusUpdateRequest):
+    updated = update_transaction_status(
+        tx_id=transaction_id,
+        new_status=payload.status,
+        reviewer_notes=payload.reviewer_notes
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transaction with ID '{transaction_id}' not found.")
+    return updated
+
+
+@app.get(
+    "/api/v1/dashboard/summary",
+    response_model=DashboardSummaryResponse,
+    summary="Fraud Operations Dashboard Summary Statistics"
+)
+async def get_summary_endpoint():
+    summary = get_dashboard_summary()
+    return summary
+
+
+@app.get(
+    "/api/v1/model/info",
+    summary="Model Architecture and Training Evaluation Metadata"
+)
+async def get_model_info_endpoint():
+    """Return model evaluation metrics including ROC-AUC, PR-AUC, and class imbalance configuration."""
+    if not config.METADATA_PATH.exists():
+        return {
+            "status": "trained_in_memory",
+            "message": "Metadata file not found on disk, running loaded model pipeline."
+        }
+    with open(config.METADATA_PATH, "r") as f:
+        metadata = json.load(f)
+    return metadata
+
+
+if __name__ == "__main__":
+    uvicorn.run("app:app", host=config.HOST, port=config.PORT, reload=config.DEBUG)
