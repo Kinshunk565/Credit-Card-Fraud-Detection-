@@ -116,6 +116,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Return empty 204 for favicon to prevent 404 noise."""
+    from fastapi import Response
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def serve_index():
     """Serve the single-page frontend application."""

@@ -144,12 +144,19 @@
         <!-- Populated Scorecard -->
         <div id="scoreResultCard" class="scorecard" style="display: none;">
           <div class="scorecard-header">
-            <div>
-              <div class="score-number" id="scoreNumber">0%</div>
-              <div class="score-tag">Computed Risk Index</div>
+            <div style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap;">
+              <div>
+                <div class="score-number" id="scoreNumber">0%</div>
+                <div class="score-tag">Fraud Risk Index</div>
+              </div>
+              <div style="border-left: 1px solid var(--border); padding-left: 1.25rem;">
+                <div class="score-number" id="creditScoreNumber" style="color: var(--accent-blue);">815</div>
+                <div class="score-tag">Credit / Trust Score (300-850)</div>
+              </div>
             </div>
-            <div>
+            <div style="text-align: right;">
               <div id="verdictBadge" class="verdict-badge verdict-legitimate">LEGITIMATE</div>
+              <div id="creditRatingBadge" style="margin-top: 0.35rem; font-size: 0.725rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">EXCELLENT TRUST</div>
             </div>
           </div>
 
@@ -158,12 +165,44 @@
             <span id="actionText" style="font-weight: 700; color: var(--text-primary);">Action: APPROVE</span>
           </div>
 
+          <!-- Decline Diagnostic Alert Box (Visible when declined or held for review) -->
+          <div id="declineNoticeBox" class="decline-box" style="display: none;">
+            <div class="decline-header">
+              <span class="decline-title">Why Was This Transaction Declined / Flagged?</span>
+              <span id="declineCodeBadge" class="decline-code">DEC_01</span>
+            </div>
+            <div id="declineReasonText" class="decline-text">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
           <div class="reasons-section">
             <div class="section-subtitle">Adverse Action Reason Codes &amp; Risk Factors</div>
             <ul id="reasonsList" class="reason-list">
               <!-- Dynamically populated -->
             </ul>
           </div>
+
+          <!-- Remediation & Actionable Steps (How it can be better / approved) -->
+          <div class="remediation-section" id="remediationSection">
+            <div class="remediation-box">
+              <div class="remediation-title">
+                <span>How Cardholder Can Get This Transaction Approved</span>
+              </div>
+              <ul id="howToImproveList" class="remediation-list">
+                <!-- Populated dynamically -->
+              </ul>
+            </div>
+            <div class="remediation-box" style="background: #ffffff;">
+              <div class="remediation-title" style="color: var(--text-secondary);">
+                <span>Merchant &amp; Acquirer Fraud Protection Recommendations</span>
+              </div>
+              <ul id="merchantRecList" class="remediation-list">
+                <!-- Populated dynamically -->
+              </ul>
+            </div>
+          </div>
+
         </div>
 
       </section>

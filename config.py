@@ -23,11 +23,24 @@ HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 
 # Vercel / Serverless Detection
-IS_VERCEL = bool(os.getenv("VERCEL")) or os.getenv("AWS_LAMBDA_FUNCTION_NAME") is not None
+def _detect_serverless() -> bool:
+    if os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME") or os.getenv("LAMBDA_TASK_ROOT"):
+        return True
+    try:
+        test_dir = BASE_DIR / "data"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        test_file = test_dir / ".write_test"
+        test_file.touch()
+        test_file.unlink()
+        return False
+    except OSError:
+        return True
+
+IS_VERCEL = _detect_serverless()
 
 if IS_VERCEL:
-    # Serverless runtime has read-only filesystem except /tmp
-    DATABASE_PATH = Path(os.getenv("DATABASE_PATH", "/tmp/fraud_detection.db"))
+    # Serverless runtime has read-only filesystem except /tmp; force /tmp regardless of .env
+    DATABASE_PATH = Path("/tmp/fraud_detection.db")
 else:
     DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "fraud_detection.db")))
 

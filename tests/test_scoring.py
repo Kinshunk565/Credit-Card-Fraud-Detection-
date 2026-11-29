@@ -12,7 +12,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.explainer import explain_transaction
+from src.explainer import (
+    calculate_credit_score,
+    explain_transaction,
+    generate_decline_and_remediation_guidance,
+)
 from src.model import classify_location, extract_features, get_or_load_model, infer_merchant_category
 from src.schemas import (
     TransactionSubmissionRequest,
@@ -121,6 +125,53 @@ class TestScoringAndExplainability(unittest.TestCase):
         self.assertEqual(res["verdict"], "LEGITIMATE")
         self.assertEqual(res["recommended_action"], "APPROVE")
         self.assertEqual(res["status"], "AUTO_APPROVED")
+        self.assertGreaterEqual(res["credit_score"], 300)
+        self.assertLessEqual(res["credit_score"], 850)
+        self.assertIn(res["credit_rating"], ["EXCELLENT", "GOOD", "FAIR", "HIGH_RISK"])
+        self.assertIsInstance(res["how_to_improve"], list)
+        self.assertIsInstance(res["merchant_recommendations"], list)
+
+    def test_credit_score_calculation(self):
+        """Cardholder credit/trust score stays within 300-850 and maps tiers accurately."""
+        # Low risk transaction -> High score
+        score_high, rating_high = calculate_credit_score({
+            "amount": 50.0,
+            "card_present": True,
+            "location": "Austin, US"
+        }, risk_score=0.05)
+        self.assertGreaterEqual(score_high, 750)
+        self.assertEqual(rating_high, "EXCELLENT")
+
+        # High risk transaction -> Low score
+        score_low, rating_low = calculate_credit_score({
+            "amount": 2500.0,
+            "card_present": False,
+            "location": "Lagos, NG"
+        }, risk_score=0.95)
+        self.assertLess(score_low, 580)
+        self.assertEqual(rating_low, "HIGH_RISK")
+
+    def test_decline_and_remediation_guidance(self):
+        """Declined or high-risk transaction yields diagnostic code and actionable recovery steps."""
+        # Fraudulent micro-probe
+        guidance = generate_decline_and_remediation_guidance(
+            raw_tx={"amount": 1.99, "card_present": False, "merchant": "Test Shop", "location": "Kyiv, UA"},
+            risk_score=0.88,
+            verdict="FRAUDULENT"
+        )
+        self.assertEqual(guidance["decline_code"], "DEC_01_CARD_TESTING_SUSPECTED")
+        self.assertIn("micro-amount", guidance["decline_reason"])
+        self.assertGreater(len(guidance["how_to_improve"]), 0)
+        self.assertGreater(len(guidance["merchant_recommendations"]), 0)
+
+        # Legitimate transaction
+        legit_guidance = generate_decline_and_remediation_guidance(
+            raw_tx={"amount": 40.0, "card_present": True, "merchant": "Grocery", "location": "Boston, US"},
+            risk_score=0.04,
+            verdict="LEGITIMATE"
+        )
+        self.assertIsNone(legit_guidance["decline_code"])
+        self.assertIsNone(legit_guidance["decline_reason"])
 
 
 if __name__ == "__main__":

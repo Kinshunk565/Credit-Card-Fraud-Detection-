@@ -13,7 +13,11 @@ import pandas as pd
 
 import config
 from src.database import insert_transaction
-from src.explainer import explain_transaction
+from src.explainer import (
+    calculate_credit_score,
+    explain_transaction,
+    generate_decline_and_remediation_guidance,
+)
 from src.model import extract_features, get_or_load_model, infer_merchant_category
 from src.schemas import (
     TransactionSubmissionRequest,
@@ -92,18 +96,19 @@ class FraudScoringService:
             recommended_action = "APPROVE"
             status = "AUTO_APPROVED"
 
-        # Generate human-readable reasons and structured factors
-        reasons, factors = explain_transaction(
-            raw_tx={
-                "amount": request.amount,
-                "merchant": request.merchant,
-                "merchant_category": merchant_cat,
-                "timestamp": request.timestamp,
-                "location": request.location,
-                "card_present": request.card_present,
-            },
-            risk_score=risk_score,
-        )
+        raw_tx_dict = {
+            "amount": request.amount,
+            "merchant": request.merchant,
+            "merchant_category": merchant_cat,
+            "timestamp": request.timestamp,
+            "location": request.location,
+            "card_present": request.card_present,
+        }
+
+        # Generate human-readable reasons, credit/trust score, and decline remediation guidance
+        reasons, factors = explain_transaction(raw_tx=raw_tx_dict, risk_score=risk_score)
+        credit_score, credit_rating = calculate_credit_score(raw_tx=raw_tx_dict, risk_score=risk_score)
+        guidance = generate_decline_and_remediation_guidance(raw_tx=raw_tx_dict, risk_score=risk_score, verdict=verdict)
 
         tx_id = f"tx_{uuid.uuid4().hex[:12]}"
         now_utc = datetime.now(timezone.utc).isoformat()
@@ -126,12 +131,22 @@ class FraudScoringService:
             "recommended_action": recommended_action,
             "reasons": reasons,
             "risk_factors": factors,
+            "credit_score": credit_score,
+            "credit_rating": credit_rating,
+            "decline_code": guidance["decline_code"],
+            "decline_reason": guidance["decline_reason"],
+            "how_to_improve": guidance["how_to_improve"],
+            "merchant_recommendations": guidance["merchant_recommendations"],
             "status": status,
             "created_at": now_utc,
         }
 
-        # Store in SQLite
-        insert_transaction(record)
+        # Store in SQLite safely; failure to persist to disk must not prevent scoring response
+        try:
+            insert_transaction(record)
+        except Exception as e:
+            logger.warning(f"Could not persist transaction to SQLite: {e}")
+
         return record
 
 

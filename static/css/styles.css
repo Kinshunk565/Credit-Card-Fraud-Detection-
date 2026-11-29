@@ -535,6 +535,113 @@ select:focus {
   background-color: #fbfefd;
 }
 
+/* Decline Diagnostics & How to Improve Section */
+.decline-box {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid var(--risk-high);
+  border-radius: var(--radius-xs);
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1.25rem;
+}
+
+.decline-box.warning {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  border-left-color: var(--risk-medium);
+}
+
+.decline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.decline-title {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: #991b1b;
+}
+
+.decline-box.warning .decline-title {
+  color: #92400e;
+}
+
+.decline-code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.725rem;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0.15rem 0.45rem;
+  border-radius: 3px;
+  color: var(--text-secondary);
+}
+
+.decline-text {
+  font-size: 0.85rem;
+  color: #7f1d1d;
+  line-height: 1.45;
+}
+
+.decline-box.warning .decline-text {
+  color: #78350f;
+}
+
+.remediation-section {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.remediation-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.remediation-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent-blue);
+  letter-spacing: 0.04em;
+  margin-bottom: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.remediation-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.remediation-item {
+  font-size: 0.825rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  line-height: 1.4;
+}
+
+.check-icon {
+  color: var(--risk-low);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.alert-icon {
+  color: var(--accent-blue);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 /* Ledger Section */
 .ledger-section {
   background: #ffffff;

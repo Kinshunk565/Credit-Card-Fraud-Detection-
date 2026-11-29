@@ -12,10 +12,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const scoreResultEmpty = document.getElementById("scoreResultEmpty");
   const scoreResultCard = document.getElementById("scoreResultCard");
   const scoreNumber = document.getElementById("scoreNumber");
+  const creditScoreNumber = document.getElementById("creditScoreNumber");
+  const creditRatingBadge = document.getElementById("creditRatingBadge");
   const verdictBadge = document.getElementById("verdictBadge");
   const actionText = document.getElementById("actionText");
   const maskedCardText = document.getElementById("maskedCardText");
+  const declineNoticeBox = document.getElementById("declineNoticeBox");
+  const declineCodeBadge = document.getElementById("declineCodeBadge");
+  const declineReasonText = document.getElementById("declineReasonText");
   const reasonsList = document.getElementById("reasonsList");
+  const howToImproveList = document.getElementById("howToImproveList");
+  const merchantRecList = document.getElementById("merchantRecList");
   const formErrorAlert = document.getElementById("formErrorAlert");
 
   const totalTxEl = document.getElementById("totalTx");
@@ -162,7 +169,8 @@ document.addEventListener("DOMContentLoaded", () => {
           <td><strong>${amountStr}</strong></td>
           <td>${escapeHtml(tx.location)} <br><small style="color:var(--text-muted);">${tx.card_present ? 'Physical Chip' : 'CNP (Online)'}</small></td>
           <td>
-            <span style="font-weight:700; color:${scoreColor};">${scorePct}%</span>
+            <span style="font-weight:700; color:${scoreColor};">${scorePct}%</span><br>
+            <small style="color:var(--text-muted);">Credit: <strong>${tx.credit_score || 'N/A'}</strong></small>
           </td>
           <td>
             <span class="status-badge status-${tx.status}">${tx.status.replace(/_/g, " ")}</span>
@@ -295,6 +303,19 @@ document.addEventListener("DOMContentLoaded", () => {
     maskedCardText.textContent = `Card: ${data.masked_card}`;
     actionText.textContent = `Recommendation: ${data.recommended_action.replace(/_/g, " ")}`;
 
+    // Populate Credit & Trust Score
+    if (creditScoreNumber) {
+      creditScoreNumber.textContent = data.credit_score || "N/A";
+      let csColor = "var(--risk-low)";
+      if (data.credit_score < 580) csColor = "var(--risk-high)";
+      else if (data.credit_score < 670) csColor = "var(--risk-medium)";
+      else if (data.credit_score < 750) csColor = "#1d4ed8";
+      creditScoreNumber.style.color = csColor;
+    }
+    if (creditRatingBadge) {
+      creditRatingBadge.textContent = `${data.credit_rating || 'STANDARD'} TRUST`;
+    }
+
     // Verdict Badge & Colors
     verdictBadge.textContent = data.verdict;
     verdictBadge.className = "verdict-badge";
@@ -310,13 +331,49 @@ document.addEventListener("DOMContentLoaded", () => {
       scoreNumber.style.color = "var(--risk-low)";
     }
 
+    // Decline Diagnostics Box
+    if (declineNoticeBox) {
+      if (data.decline_reason && (data.risk_level === "HIGH" || data.risk_level === "MEDIUM")) {
+        declineNoticeBox.style.display = "block";
+        declineNoticeBox.className = (data.risk_level === "HIGH" ? "decline-box" : "decline-box warning");
+        if (declineCodeBadge) declineCodeBadge.textContent = data.decline_code || "DEC_HOLD";
+        if (declineReasonText) declineReasonText.textContent = data.decline_reason;
+      } else {
+        declineNoticeBox.style.display = "none";
+      }
+    }
+
     // Reasons list
-    reasonsList.innerHTML = data.reasons.map(r => {
+    reasonsList.innerHTML = (data.reasons || []).map(r => {
       let severityClass = "low";
       if (data.risk_level === "HIGH") severityClass = "high";
       else if (data.risk_level === "MEDIUM") severityClass = "medium";
       return `<li class="reason-item ${severityClass}">${escapeHtml(r)}</li>`;
     }).join("");
+
+    // Remediation: How cardholder can get approved
+    if (howToImproveList) {
+      howToImproveList.innerHTML = (data.how_to_improve || []).map(item => {
+        return `<li class="remediation-item">
+          <svg class="check-icon" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+          </svg>
+          <span>${escapeHtml(item)}</span>
+        </li>`;
+      }).join("");
+    }
+
+    // Merchant recommendations
+    if (merchantRecList) {
+      merchantRecList.innerHTML = (data.merchant_recommendations || []).map(item => {
+        return `<li class="remediation-item">
+          <svg class="check-icon" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+          </svg>
+          <span>${escapeHtml(item)}</span>
+        </li>`;
+      }).join("");
+    }
   }
 
   function showError(msg) {

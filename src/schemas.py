@@ -138,6 +138,12 @@ class TransactionResponse(BaseModel):
     recommended_action: Literal["APPROVE", "FLAG_FOR_MANUAL_REVIEW", "BLOCK"]
     reasons: List[str]
     risk_factors: List[RiskFactor]
+    credit_score: int = Field(..., ge=300, le=850, description="Cardholder trust & credit risk score (300-850)")
+    credit_rating: Literal["EXCELLENT", "GOOD", "FAIR", "HIGH_RISK"]
+    decline_code: Optional[str] = Field(None, description="Diagnostic decline code if transaction was declined or held")
+    decline_reason: Optional[str] = Field(None, description="Detailed explanation of why the card was declined")
+    how_to_improve: List[str] = Field(default_factory=list, description="Remediation steps for cardholder to get payment approved")
+    merchant_recommendations: List[str] = Field(default_factory=list, description="Guidance for merchant to accept payment securely")
     status: Literal["AUTO_APPROVED", "FLAGGED_FOR_REVIEW", "BLOCKED", "RESOLVED_LEGITIMATE", "CONFIRMED_FRAUD"]
     created_at: str
 
