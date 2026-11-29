@@ -630,16 +630,33 @@ select:focus {
   line-height: 1.4;
 }
 
-.check-icon {
+.remediation-item svg,
+.check-icon,
+svg.check-icon {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
   color: var(--risk-low);
-  font-weight: 700;
+  fill: currentColor;
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
-.alert-icon {
+.alert-icon,
+svg.alert-icon {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
   color: var(--accent-blue);
-  font-weight: 700;
+  fill: currentColor;
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 /* Ledger Section */
